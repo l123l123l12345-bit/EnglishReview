@@ -1,0 +1,54 @@
+name: Unpack EnglishReview ZIP Only
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "EnglishReview.zip"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: unpack-englishreview
+  cancel-in-progress: true
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Extract ZIP and exclude bundled workflows
+        run: |
+          mkdir -p "$RUNNER_TEMP/project"
+          unzip -oq EnglishReview.zip -d "$RUNNER_TEMP/project"
+
+          if [ -d "$RUNNER_TEMP/project/EnglishReview" ]; then
+            SRC="$RUNNER_TEMP/project/EnglishReview"
+          else
+            SRC="$RUNNER_TEMP/project"
+          fi
+
+          # احذف أي workflows قادمة من داخل الأرشيف حتى لا تستبدل ملفاتك
+          rm -rf "$SRC/.github/workflows"
+
+          cp -a "$SRC/." .
+
+      - name: Commit extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+          git reset -- .github/workflows/unpack-only.yml build/ .gradle/ 2>/dev/null || true
+
+          if ! git diff --cached --quiet; then
+            git commit -m "Unpack EnglishReview.zip [skip ci]"
+            git push origin HEAD:main
+          fi
